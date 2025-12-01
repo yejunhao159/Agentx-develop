@@ -198,3 +198,14 @@ jspm_packages/
 .npm/
 .node_repl_history
 demo/
+
+# Test scripts
+test-*.sh
+test-*.js
+
+# Workspace directory
+workspace/
+
+# MCP configuration documents (generated)
+MCP*.md
+验证*.md

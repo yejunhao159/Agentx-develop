@@ -1,0 +1,63 @@
+# Dependencies
+node_modules
+**/node_modules
+.pnpm-store
+
+# Build outputs (will be created in container)
+dist
+**/dist
+build
+**/build
+.turbo
+
+# Development files
+.env
+.env.local
+.env.*.local
+*.log
+logs
+*.pid
+
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+temp
+tmp
+*.tmp
+
+# Test files
+coverage
+.nyc_output
+test-results
+
+# Documentation
+docs
+*.md
+!README.md
+
+# CI/CD
+.github
+.changeset
+
+# Specs and design docs
+specs
+
+# Storybook
+.storybook-out
+
+# Database (will be mounted as volume)
+*.db
+*.sqlite
+*.sqlite3

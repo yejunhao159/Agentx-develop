@@ -1,0 +1,30 @@
+version: "3.8"
+
+services:
+  agentx-app:
+    build:
+      context: ../..
+      dockerfile: app/docker/Dockerfile
+    container_name: agentx-app
+    ports:
+      - "5200:5200"
+    environment:
+      - NODE_ENV=production
+      - PORT=5200
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - DATABASE_PATH=/app/app/server/data/app.db
+      - SESSION_SECRET=${SESSION_SECRET:-changeme-in-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - agentx-data:/app/app/server/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5200/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  agentx-data:
+    driver: local

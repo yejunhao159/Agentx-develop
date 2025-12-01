@@ -1,0 +1,308 @@
+/**
+ * ChatPage - Main chat interface
+ *
+ * Uses useChat hook for SSE-based messaging and displays messages
+ * with streaming support.
+ */
+
+import { useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { conversationsApi } from '../services/api';
+import { useAuthStore } from '../stores/authStore';
+import { useChat } from '../hooks/useChat';
+import type { ConversationSummary } from '@deepractice-ai/agentx-app-shared';
+import type { Message } from '@deepractice-ai/agentx-types';
+
+export function ChatPage() {
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, logout } = useAuthStore();
+  const [inputValue, setInputValue] = useState('');
+
+  // Chat hook for SSE streaming
+  const { messages, streaming, isLoading, isConnected, error, send, interrupt } =
+    useChat(conversationId);
+
+  // Fetch conversations list
+  const { data: conversationsData, isLoading: loadingConversations } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: conversationsApi.list,
+  });
+
+  // Fetch current conversation details
+  const { data: currentConversation, isLoading: loadingCurrent } = useQuery({
+    queryKey: ['conversation', conversationId],
+    queryFn: () => conversationsApi.get(conversationId!),
+    enabled: !!conversationId,
+  });
+
+  // Create new conversation
+  const createMutation = useMutation({
+    mutationFn: conversationsApi.create,
+    onSuccess: (newConversation) => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      navigate(`/chat/${newConversation.id}`);
+    },
+  });
+
+  // Delete conversation
+  const deleteMutation = useMutation({
+    mutationFn: conversationsApi.delete,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      navigate('/chat');
+    },
+  });
+
+  const conversations = conversationsData?.conversations ?? [];
+
+  const handleNewChat = () => {
+    createMutation.mutate();
+  };
+
+  const handleSelectConversation = (conv: ConversationSummary) => {
+    navigate(`/chat/${conv.id}`);
+  };
+
+  const handleDeleteConversation = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm('Delete this conversation?')) {
+      deleteMutation.mutate(id);
+    }
+  };
+
+  const handleLogout = async () => {
+    logout();
+    navigate('/login');
+  };
+
+  const handleSendMessage = async () => {
+    if (!inputValue.trim() || !conversationId || isLoading) return;
+
+    const content = inputValue.trim();
+    setInputValue('');
+    await send(content);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage();
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-gray-100">
+      {/* Sidebar */}
+      <div className="w-64 bg-gray-900 text-white flex flex-col">
+        <div className="p-4">
+          <button
+            onClick={handleNewChat}
+            disabled={createMutation.isPending}
+            className="w-full px-4 py-2 text-sm border border-gray-600 rounded-md hover:bg-gray-700 disabled:opacity-50"
+          >
+            + New Chat
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {loadingConversations ? (
+            <div className="p-4 text-gray-400">Loading...</div>
+          ) : (
+            <ul className="space-y-1 px-2">
+              {conversations.map((conv) => (
+                <li
+                  key={conv.id}
+                  onClick={() => handleSelectConversation(conv)}
+                  className={`px-3 py-2 rounded-md cursor-pointer text-sm truncate flex justify-between items-center group ${
+                    conversationId === conv.id ? 'bg-gray-700' : 'hover:bg-gray-800'
+                  }`}
+                >
+                  <span className="truncate">{conv.title}</span>
+                  <button
+                    onClick={(e) => handleDeleteConversation(conv.id, e)}
+                    className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-400"
+                  >
+                    x
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="p-4 border-t border-gray-700">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-gray-400">{user?.displayName ?? user?.username}</span>
+            <button onClick={handleLogout} className="text-gray-400 hover:text-white">
+              Logout
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Chat Header */}
+        <div className="h-14 border-b bg-white flex items-center justify-between px-4">
+          <h1 className="text-lg font-semibold">
+            {currentConversation?.title ?? 'New Conversation'}
+          </h1>
+          <div className="flex items-center gap-2">
+            {isConnected && (
+              <span className="text-xs text-green-600 flex items-center gap-1">
+                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                Connected
+              </span>
+            )}
+            {isLoading && (
+              <button
+                onClick={interrupt}
+                className="px-3 py-1 text-sm bg-red-100 text-red-600 rounded hover:bg-red-200"
+              >
+                Stop
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {!conversationId ? (
+            <div className="h-full flex items-center justify-center text-gray-500">
+              <div className="text-center">
+                <p className="text-xl">Welcome to AgentX</p>
+                <p className="mt-2">Start a new conversation or select one from the sidebar</p>
+              </div>
+            </div>
+          ) : loadingCurrent ? (
+            <div className="text-center text-gray-500">Loading messages...</div>
+          ) : (
+            <div className="space-y-4 max-w-3xl mx-auto">
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+                  {error}
+                </div>
+              )}
+
+              {messages.map((msg) => (
+                <MessageBubble key={msg.id} message={msg} />
+              ))}
+
+              {/* Streaming text */}
+              {streaming && (
+                <div className="flex justify-start">
+                  <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 max-w-[80%] shadow-sm">
+                    <p className="text-sm text-gray-800 whitespace-pre-wrap">{streaming}</p>
+                    <span className="inline-block w-2 h-4 bg-blue-500 animate-pulse ml-1" />
+                  </div>
+                </div>
+              )}
+
+              {/* Loading indicator */}
+              {isLoading && !streaming && (
+                <div className="flex justify-start">
+                  <div className="bg-white border border-gray-200 rounded-lg px-4 py-3 shadow-sm">
+                    <div className="flex gap-1">
+                      <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Input */}
+        {conversationId && (
+          <div className="p-4 border-t bg-white">
+            <div className="flex gap-2 max-w-3xl mx-auto">
+              <input
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Type a message..."
+                disabled={isLoading}
+                className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+              />
+              <button
+                onClick={handleSendMessage}
+                disabled={!inputValue.trim() || isLoading}
+                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Message bubble component
+ */
+function MessageBubble({ message }: { message: Message }) {
+  const isUser = message.role === 'user';
+  const isToolCall = message.subtype === 'tool_call';
+  const isToolResult = message.subtype === 'tool_result';
+
+  // Get content based on message type
+  let content: string;
+  if (typeof message.content === 'string') {
+    content = message.content;
+  } else if (Array.isArray(message.content)) {
+    content = message.content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if ('text' in part) return part.text;
+        if ('type' in part && part.type === 'text' && 'text' in part) return part.text;
+        return JSON.stringify(part);
+      })
+      .join('');
+  } else {
+    content = JSON.stringify(message.content);
+  }
+
+  if (isToolCall) {
+    return (
+      <div className="flex justify-start">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 max-w-[80%] shadow-sm">
+          <p className="text-xs text-amber-600 font-medium mb-1">Tool Call</p>
+          <p className="text-sm text-gray-800 font-mono">{content}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isToolResult) {
+    return (
+      <div className="flex justify-start">
+        <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 max-w-[80%] shadow-sm">
+          <p className="text-xs text-green-600 font-medium mb-1">Tool Result</p>
+          <p className="text-sm text-gray-800 font-mono whitespace-pre-wrap">{content}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+      <div
+        className={`rounded-lg px-4 py-3 max-w-[80%] shadow-sm ${
+          isUser
+            ? 'bg-blue-600 text-white'
+            : 'bg-white border border-gray-200 text-gray-800'
+        }`}
+      >
+        <p className="text-sm whitespace-pre-wrap">{content}</p>
+      </div>
+    </div>
+  );
+}

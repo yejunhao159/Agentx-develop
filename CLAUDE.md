@@ -1222,3 +1222,12 @@ types → adk → logger → engine → agent → agentx → claude → ui
 - ✅ **Errors flow through event system** (not just exceptions)
 - ✅ **Logger facade with lazy initialization**
 - ✅ **defineConfig → defineDriver → defineAgent** (three-layer pattern)
+
+## Active Technologies
+
+- TypeScript 5.7+, Node.js 20+, React 18+ (001-app-foundation)
+- SQLite database (better-sqlite3) - file-based at `app/server/data/app.db` (001-app-foundation)
+
+## Recent Changes
+
+- 001-app-foundation: Added TypeScript 5.7+, Node.js 20+, React 18+

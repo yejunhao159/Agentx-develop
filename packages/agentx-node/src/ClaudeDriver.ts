@@ -35,6 +35,8 @@ export interface ClaudeDriverConfig {
   baseUrl?: string;
   model?: string;
   systemPrompt?: string;
+  permissionMode?: "default" | "acceptEdits" | "bypassPermissions" | "plan";
+  [key: string]: unknown; // Allow additional SDK options
 }
 
 /**
